@@ -40,6 +40,7 @@ def init_db():
             daily_return    REAL,
             moving_avg_7    REAL,
             volatility_score REAL,
+            source          TEXT NOT NULL DEFAULT 'unknown',
             UNIQUE(symbol, date)
         );
 
@@ -47,6 +48,13 @@ def init_db():
             ON stock_data(symbol, date);
         """
     )
-    conn.commit()
-    conn.close()
+    # Older databases lack provenance. Never guess how those rows were obtained.
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(stock_data)")}
+        if "source" not in columns:
+            conn.execute("ALTER TABLE stock_data ADD COLUMN source TEXT NOT NULL DEFAULT 'unknown'")
+        conn.commit()
+    finally:
+        conn.close()
     print("[DB] Tables initialized.")

@@ -130,7 +130,8 @@ def ingest_all_stocks():
 
         # Check if we already have recent data
         last = conn.execute(
-            "SELECT MAX(date) AS last_date FROM stock_data WHERE symbol = ?", (symbol,)
+            "SELECT MAX(date) AS last_date FROM stock_data WHERE symbol = ? AND source = 'market'",
+            (symbol,),
         ).fetchone()["last_date"]
 
         today_str = str(datetime.date.today())
@@ -140,7 +141,11 @@ def ingest_all_stocks():
 
         # Try yfinance first, fall back to mock
         df = fetch_yfinance(symbol)
+        if df is not None:
+            df = df.dropna(subset=["close"])
+        source = "market"
         if df is None or df.empty:
+            source = "simulated"
             print(f"[Ingest] Using mock data for {symbol}")
             raw = generate_mock_data(symbol)
             raw["date"] = raw["date"].astype(str)
@@ -161,27 +166,41 @@ def ingest_all_stocks():
             df[col] = df[col].round(2)
         df["daily_return"] = df["daily_return"].round(6)
 
+        # A failed refresh must not replace a previously observed series.
+        conn.execute("BEGIN IMMEDIATE")
+        if source == "simulated" and conn.execute(
+            "SELECT 1 FROM stock_data WHERE symbol = ? AND source != 'simulated' LIMIT 1",
+            (symbol,),
+        ).fetchone():
+            conn.rollback()
+            print(f"[Ingest] {symbol}: retaining existing data.")
+            continue
+        if source == "market":
+            conn.execute("DELETE FROM stock_data WHERE symbol = ? AND source != 'market'", (symbol,))
+        df["source"] = source
+
         # Upsert rows
         rows = df[[
             "symbol", "date", "open", "high", "low", "close", "volume",
-            "daily_return", "moving_avg_7", "volatility_score"
+            "daily_return", "moving_avg_7", "volatility_score", "source"
         ]].to_dict(orient="records")
 
         conn.executemany(
             """
             INSERT INTO stock_data
                 (symbol, date, open, high, low, close, volume,
-                 daily_return, moving_avg_7, volatility_score)
+                 daily_return, moving_avg_7, volatility_score, source)
             VALUES
                 (:symbol, :date, :open, :high, :low, :close, :volume,
-                 :daily_return, :moving_avg_7, :volatility_score)
+                 :daily_return, :moving_avg_7, :volatility_score, :source)
             ON CONFLICT(symbol, date) DO UPDATE SET
                 open=excluded.open, high=excluded.high,
                 low=excluded.low,   close=excluded.close,
                 volume=excluded.volume,
                 daily_return=excluded.daily_return,
                 moving_avg_7=excluded.moving_avg_7,
-                volatility_score=excluded.volatility_score
+                volatility_score=excluded.volatility_score,
+                source=excluded.source
             """,
             rows,
         )
