@@ -3,17 +3,23 @@ Pydantic response models for API type safety and auto-documentation.
 """
 
 from pydantic import BaseModel
-from typing import Optional
+from typing import Literal, Optional
+
+
+DataSource = Literal["market", "simulated", "unknown", "mixed", "unavailable"]
 
 
 class CompanyInfo(BaseModel):
     symbol: str
     name: str
     sector: Optional[str] = None
+    source: DataSource = "unavailable"
+    latest_date: Optional[str] = None
 
 
 class StockDataPoint(BaseModel):
     date: str
+    source: DataSource = "unknown"
     open: Optional[float]
     high: Optional[float]
     low: Optional[float]

@@ -58,7 +58,17 @@ def get_companies():
     """Returns a list of all available companies with metadata."""
     conn = get_db_connection()
     rows = conn.execute(
-        "SELECT symbol, name, sector FROM companies ORDER BY name"
+        """
+        SELECT c.symbol, c.name, c.sector, MAX(d.date) AS latest_date,
+            CASE COUNT(DISTINCT d.source)
+                WHEN 0 THEN 'unavailable'
+                WHEN 1 THEN MIN(d.source)
+                ELSE 'mixed'
+            END AS source
+        FROM companies c LEFT JOIN stock_data d ON d.symbol = c.symbol
+        GROUP BY c.symbol, c.name, c.sector
+        ORDER BY c.name
+        """
     ).fetchall()
     conn.close()
     if not rows:
@@ -73,7 +83,7 @@ def get_stock_data(symbol: str, days: int = Query(30, ge=1, le=365)):
     conn = get_db_connection()
     rows = conn.execute(
         """
-        SELECT date, open, high, low, close, volume,
+        SELECT date, open, high, low, close, volume, source,
                daily_return, moving_avg_7, volatility_score
         FROM stock_data
         WHERE symbol = ?
