@@ -301,9 +301,11 @@
 
   <!-- Main -->
   <main>
+    <p id="data-provenance" role="status" hidden></p>
     <!-- Summary Stats -->
     <div id="stats-section" style="display:none">
       <div class="card-title" id="company-title">Select a company</div>
+      <p id="observation-date"></p>
       <div class="stats-row" id="stats-row"></div>
     </div>
 
@@ -353,7 +355,7 @@
 
     <!-- Sentiment -->
     <div class="card">
-      <div class="card-title">Market Sentiment Index (30-Day)</div>
+      <div class="card-title">Synthetic Sentiment Index (30-Day)</div>
       <div class="sent-grid" id="sent-grid">
         <div class="loading"><div class="spinner"></div></div>
       </div>
@@ -387,6 +389,17 @@ async function api(path) {
 async function init() {
   try {
     companies = await api("/companies");
+    const notices = {
+      simulated: 'simulated prices', unknown: 'unverified data origin',
+      mixed: 'mixed data sources', unavailable: 'data unavailable',
+    };
+    const warnings = companies.filter(company => notices[company.source])
+      .map(company => company.symbol + ' (' + notices[company.source] + ')');
+    const banner = document.getElementById('data-provenance');
+    banner.textContent = warnings.length
+      ? 'Data quality: ' + warnings.join(', ') + '.'
+      : 'Market data shows historical prices. Check the latest date for each company.';
+    banner.hidden = false;
     renderSidebar(companies);
     populateCompareDropdowns();
     loadGainersLosers();
@@ -418,6 +431,10 @@ $("search").addEventListener("input", e => {
 
 // ─── Select Company ─────────────────────────────────────────────────────────
 async function selectCompany(symbol) {
+  const selected = companies.find(company => company.symbol === symbol);
+  document.getElementById('observation-date').textContent = selected?.latest_date
+    ? 'Latest observation: ' + selected.latest_date
+    : '';
   activeSymbol = symbol;
   document.querySelectorAll(".company-item").forEach(el => el.classList.remove("active"));
   const el = $("item-" + symbol.replace(/\./g,'_'));
