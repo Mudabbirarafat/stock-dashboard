@@ -141,13 +141,13 @@ def compare_stocks(
             SELECT date, close, daily_return
             FROM stock_data
             WHERE symbol = ?
-            ORDER BY date ASC
+            ORDER BY date DESC
             LIMIT ?
             """,
             (sym, days),
         ).fetchall()
 
-    d1, d2 = fetch(s1), fetch(s2)
+    d1, d2 = fetch(s1)[::-1], fetch(s2)[::-1]
     conn.close()
 
     if not d1:
@@ -164,10 +164,19 @@ def compare_stocks(
 
     # Correlation of daily returns
     import numpy as np
-    r1 = [r["daily_return"] or 0 for r in d1]
-    r2 = [r["daily_return"] or 0 for r in d2]
-    min_len = min(len(r1), len(r2))
-    correlation = round(float(np.corrcoef(r1[:min_len], r2[:min_len])[0, 1]), 4) if min_len > 1 else None
+    returns2 = {row["date"]: row["daily_return"] for row in d2}
+    pairs = [
+        (row["daily_return"], returns2[row["date"]])
+        for row in d1
+        if row["daily_return"] is not None and returns2.get(row["date"]) is not None
+    ]
+    correlation = None
+    if len(pairs) > 1:
+        left, right = zip(*pairs)
+        if min(left) != max(left) and min(right) != max(right):
+            value = float(np.corrcoef(left, right)[0, 1])
+            if np.isfinite(value):
+                correlation = round(value, 4)
 
     return {
         "symbol1": s1,

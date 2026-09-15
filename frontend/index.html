@@ -611,14 +611,19 @@ async function runCompare() {
       ? `<span class="corr-badge" style="background:${cBg};color:${cClr}">ρ = ${fmt(c, 3)}</span>`
       : "";
 
+    const dates = [...new Set([...d.series1.dates, ...d.series2.dates])].sort();
+    const alignedCloses = series => {
+      const byDate = new Map(series.dates.map((date, index) => [date, series.closes[index]]));
+      return dates.map(date => byDate.get(date) ?? null);
+    };
     if (compareChart) compareChart.destroy();
     compareChart = new Chart($("compareChart").getContext("2d"), {
       type: "line",
       data: {
-        labels: d.series1.dates,
+        labels: dates,
         datasets: [
-          { label: s1.replace('.NS',''), data: d.series1.closes, borderColor:"#58a6ff", borderWidth:2, pointRadius:0, fill:false, tension:.3 },
-          { label: s2.replace('.NS',''), data: d.series2.closes, borderColor:"#3fb950", borderWidth:2, pointRadius:0, fill:false, tension:.3 },
+          { label: s1.replace('.NS',''), data: alignedCloses(d.series1), borderColor:"#58a6ff", borderWidth:2, pointRadius:0, fill:false, tension:.3 },
+          { label: s2.replace('.NS',''), data: alignedCloses(d.series2), borderColor:"#3fb950", borderWidth:2, pointRadius:0, fill:false, tension:.3 },
         ]
       },
       options: chartOptions("₹")
