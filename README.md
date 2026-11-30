@@ -55,6 +55,10 @@ uvicorn backend.main:app --reload --port 8000
 
 ---
 
+## Data provenance
+
+The offline fallback uses simulated prices. Use it to try the dashboard when market data is unavailable. The sentiment endpoint and chart use a synthetic index calculated from price returns.
+
 ## 🔌 API Endpoints
 
 | Method | Endpoint | Description |
